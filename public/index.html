@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#070b12" />
+  <title>Club Poker Pro</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      --bg-dark: #070b12;
+      --panel: #111827;
+      --felt-center: #166534;
+      --felt-edge: #064e3b;
+      --rail: #27150c;
+      --gold: #fbbf24;
+      --emerald: #10b981;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; }
+    body { background: radial-gradient(circle at top, #131c2e 0%, var(--bg-dark) 80%); color: #f8fafc; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+
+    /* ================= LOBBY ================= */
+    #lobby { margin: auto; width: 92%; max-width: 400px; background: rgba(17, 24, 39, 0.92); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.08); border-radius: 24px; padding: 28px 24px; box-shadow: 0 25px 50px rgba(0,0,0,0.7); }
+    .brand { text-align: center; margin-bottom: 22px; }
+    .brand-icon { font-size: 2.4rem; }
+    .brand h1 { font-size: 1.6rem; font-weight: 800; letter-spacing: 0.5px; background: linear-gradient(90deg, #fde047, #f59e0b); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .brand p { color: #94a3b8; font-size: 0.85rem; margin-top: 4px; }
+    .input-group { margin-bottom: 14px; }
+    .input-group label { display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1px; color: #94a3b8; margin-bottom: 6px; font-weight: 700; }
+    input { width: 100%; padding: 13px 14px; border-radius: 12px; border: 1px solid #334155; background: #090d16; color: white; font-size: 1rem; outline: none; transition: 0.2s; }
+    input:focus { border-color: var(--gold); }
+    .btn { width: 100%; padding: 14px; border-radius: 12px; border: none; font-weight: 800; font-size: 0.98rem; cursor: pointer; transition: transform 0.12s, box-shadow 0.2s; }
+    .btn:active { transform: scale(0.97); }
+    .btn-gold { background: linear-gradient(135deg, #fbbf24, #d97706); color: #1c1917; box-shadow: 0 6px 20px rgba(245, 158, 11, 0.35); }
+    .btn-blue { background: linear-gradient(135deg, #3b82f6, #1d4ed8); color: white; }
+    .sep { display: flex; align-items: center; text-align: center; color: #64748b; font-size: 0.78rem; margin: 18px 0; }
+    .sep::before, .sep::after { content: ''; flex: 1; border-bottom: 1px solid #1e293b; }
+    .sep span { padding: 0 10px; }
+
+    /* ================= GAME SCREEN ================= */
+    #game-screen { display: none; flex-direction: column; height: 100dvh; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+
+    /* TOP HUD */
+    .top-hud { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; z-index: 20; }
+    .room-chip { background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(251, 191, 36, 0.35); padding: 6px 12px; border-radius: 999px; display: flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 800; color: var(--gold); cursor: pointer; }
+    .bgmi-hud { display: flex; align-items: center; gap: 8px; }
+    .pill-btn { padding: 7px 12px; border-radius: 999px; border: 1px solid #334155; background: rgba(15, 23, 42, 0.9); color: #e2e8f0; font-size: 0.8rem; font-weight: 700; display: flex; align-items: center; gap: 5px; cursor: pointer; }
+    .pill-btn.on { border-color: var(--emerald); background: rgba(6, 78, 59, 0.85); color: #a7f3d0; }
+    .pill-btn.off { border-color: var(--danger); background: rgba(127, 29, 29, 0.85); color: #fecaca; }
+    .pill-btn.end { border-color: #ef4444; background: #dc2626; color: white; }
+
+    /* CASINO OVAL TABLE ARENA */
+    .arena { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; padding: 12px; }
+    .poker-table {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      height: 68dvh;
+      max-height: 540px;
+      background: radial-gradient(ellipse at center, var(--felt-center) 0%, var(--felt-edge) 100%);
+      border: 14px solid var(--rail);
+      border-radius: 190px;
+      box-shadow:
+        inset 0 0 0 3px rgba(251, 191, 36, 0.25),
+        inset 0 0 45px rgba(0, 0, 0, 0.75),
+        0 20px 50px rgba(0, 0, 0, 0.85);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* POT & COMMUNITY BOARD */
+    .pot-pill { background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(251, 191, 36, 0.4); padding: 5px 16px; border-radius: 999px; font-weight: 800; font-size: 0.95rem; color: #fde047; margin-bottom: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.4); }
+    .board { display: flex; gap: 5px; min-height: 64px; align-items: center; justify-content: center; }
+    .winner-banner { position: absolute; top: 24%; background: linear-gradient(90deg, #fbbf24, #f59e0b); color: #1c1917; padding: 7px 16px; border-radius: 999px; font-weight: 900; font-size: 0.82rem; box-shadow: 0 8px 20px rgba(0,0,0,0.6); z-index: 15; text-align: center; max-width: 90%; animation: popIn 0.25s ease; }
+
+    /* PLAYING CARDS */
+    .card { width: 42px; height: 60px; background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%); color: #0f172a; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 900; font-size: 0.95rem; box-shadow: 0 4px 8px rgba(0,0,0,0.45); border: 1px solid #cbd5e1; animation: dealCard 0.2s ease-out; }
+    .card.red { color: #dc2626; }
+    .card.hero-card { width: 52px; height: 74px; font-size: 1.15rem; }
+    .card.mini { width: 24px; height: 34px; font-size: 0.65rem; border-radius: 4px; }
+    .card.back { background: repeating-linear-gradient(45deg, #1e3a8a, #1e3a8a 4px, #1d4ed8 4px, #1d4ed8 8px); border: 1.5px solid #93c5fd; color: transparent; }
+
+    /* SEATS AROUND THE OVAL RIM */
+    .seat-node { position: absolute; width: 96px; display: flex; flex-direction: column; align-items: center; z-index: 10; transition: 0.2s; }
+    .seat-node.folded { opacity: 0.45; }
+    .avatar-ring { width: 48px; height: 48px; border-radius: 50%; background: #1e293b; border: 3px solid #475569; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 1.1rem; position: relative; box-shadow: 0 4px 12px rgba(0,0,0,0.6); }
+    .seat-node.turn .avatar-ring { border-color: var(--gold); box-shadow: 0 0 16px var(--gold); }
+    .seat-node.speaking .avatar-ring { border-color: #22c55e; box-shadow: 0 0 18px #22c55e; transform: scale(1.06); }
+    .dealer-btn { position: absolute; bottom: -4px; right: -6px; width: 18px; height: 18px; border-radius: 50%; background: white; color: #0f172a; font-size: 0.65rem; font-weight: 900; display: flex; align-items: center; justify-content: center; border: 1.5px solid #0f172a; }
+    .seat-tag { background: rgba(9, 13, 22, 0.92); border: 1px solid #334155; border-radius: 10px; padding: 3px 8px; margin-top: -6px; text-align: center; width: 100%; }
+    .seat-tag .name { font-size: 0.72rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .seat-tag .stack { font-size: 0.72rem; color: #34d399; font-weight: 800; }
+    .bet-chip { background: rgba(0,0,0,0.7); color: #fde047; font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; margin-top: 3px; border: 1px solid rgba(251,191,36,0.4); }
+
+    /* HERO SEAT (BOTTOM CENTER) */
+    .hero-zone { position: absolute; bottom: -26px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; z-index: 12; }
+    .hero-hand { display: flex; gap: 6px; margin-bottom: -8px; }
+    .hero-pill { background: #0f172a; border: 2px solid #334155; padding: 6px 16px; border-radius: 999px; text-align: center; min-width: 145px; box-shadow: 0 6px 16px rgba(0,0,0,0.7); }
+    .hero-zone.turn .hero-pill { border-color: var(--gold); box-shadow: 0 0 18px rgba(251,191,36,0.5); }
+
+    /* PRO ACTION DOCK & RAISE SLIDER */
+    .bottom-dock { background: rgba(11, 16, 27, 0.96); border-top: 1px solid #1e293b; padding: 10px 12px; z-index: 25; }
+    .slider-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .preset-btn { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; border-radius: 8px; padding: 5px 8px; font-size: 0.72rem; font-weight: 700; cursor: pointer; }
+    input[type="range"] { flex: 1; accent-color: var(--gold); padding: 0; margin: 0; height: 6px; }
+    .action-buttons { display: grid; grid-template-columns: 1fr 1.2fr 1.3fr; gap: 8px; }
+    .act-btn { padding: 13px 8px; border-radius: 12px; border: none; font-weight: 900; font-size: 0.9rem; cursor: pointer; color: white; }
+    .act-fold { background: linear-gradient(180deg, #ef4444, #b91c1c); }
+    .act-call { background: linear-gradient(180deg, #3b82f6, #1d4ed8); }
+    .act-raise { background: linear-gradient(180deg, #10b981, #047857); }
+
+    /* FLOATING CHAT BUTTON & DRAWER */
+    .chat-fab { position: fixed; bottom: 92px; left: 14px; background: rgba(15, 23, 42, 0.9); border: 1px solid #334155; color: white; padding: 9px 13px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; z-index: 22; cursor: pointer; }
+    #chat-drawer { position: fixed; inset: auto 0 0 0; height: 50dvh; background: #0f172a; border-top: 2px solid #334155; border-radius: 20px 20px 0 0; display: none; flex-direction: column; z-index: 40; padding: 14px; }
+    .chat-msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 0.86rem; padding: 8px 0; }
+    .quick-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; }
+    .quick-strip button { background: #1e293b; color: #e2e8f0; border: none; padding: 6px 10px; border-radius: 8px; font-size: 0.75rem; white-space: nowrap; }
+
+    /* FINAL LEDGER MODAL */
+    #ledger-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); align-items: center; justify-content: center; z-index: 60; padding: 20px; }
+    .modal-box { background: #111827; border: 1px solid #334155; border-radius: 20px; padding: 24px; width: 100%; max-width: 380px; }
+
+    @keyframes dealCard { from { transform: scale(0.7) translateY(-10px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
+    @keyframes popIn { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  </style>
+</head>
+<body>
+
+  <!-- LOBBY -->
+  <div id="lobby">
+    <div class="brand">
+      <div class="brand-icon">♠️♦️♣️♥️</div>
+      <h1>CLUB POKER PRO</h1>
+      <p>Private Friends Tables • BGMI Voice • Live Chat</p>
+    </div>
+
+    <div class="input-group">
+      <label>Your Player Name</label>
+      <input id="player-name" placeholder="Enter your name" maxlength="14" />
+    </div>
+
+    <button class="btn btn-gold" onclick="createRoom()">+ Create Private Table (Host)</button>
+
+    <div class="sep"><span>OR JOIN A FRIEND</span></div>
+
+    <div class="input-group">
+      <input id="join-code" type="number" placeholder="Enter 6-Digit Table Code" />
+    </div>
+    <button class="btn btn-blue" onclick="joinRoom()">Join Table</button>
+  </div>
+
+  <!-- GAME ARENA -->
+  <div id="game-screen">
+    <div class="top-hud">
+      <div class="room-chip" onclick="shareInvite()">
+        <span>CODE: <strong id="code-text">------</strong></span>
+        <span>📤</span>
+      </div>
+
+      <!-- BGMI STYLE MIC & SPEAKER HUD -->
+      <div class="bgmi-hud">
+        <button id="mic-btn" class="pill-btn off" onclick="toggleMic()">🎙️ Off</button>
+        <button id="spk-btn" class="pill-btn on" onclick="toggleSpeaker()">🔊 On</button>
+        <button id="end-btn" class="pill-btn end" style="display:none;" onclick="hostEndTable()">End</button>
+      </div>
+    </div>
+
+    <div class="arena">
+      <div class="poker-table" id="poker-table">
+        <div class="pot-pill">POT: $<span id="pot-val">0</span></div>
+        <div class="board" id="board-cards"></div>
+        <div id="winner-banner" class="winner-banner" style="display:none;"></div>
+
+        <button id="start-btn" class="btn btn-gold" style="width:auto; padding:11px 24px; margin-top:14px; display:none; z-index:15;" onclick="startGame()">▶ Deal Cards</button>
+
+        <!-- OPPONENT SEATS INJECTED AROUND RIM -->
+        <div id="seats-container"></div>
+
+        <!-- HERO SEAT AT BOTTOM -->
+        <div class="hero-zone" id="hero-zone">
+          <div class="hero-hand" id="hero-cards"></div>
+          <div class="hero-pill">
+            <div style="font-size:0.78rem; font-weight:800;" id="hero-name">You</div>
+            <div style="font-size:0.85rem; font-weight:900; color:#34d399;" id="hero-chips">$1000</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button class="chat-fab" onclick="toggleChat()">💬 Chat <span id="unread-dot" style="color:#fbbf24;"></span></button>
+
+    <!-- PRO BETTING CONTROLS -->
+    <div class="bottom-dock" id="action-dock" style="display:none;">
+      <div class="slider-row">
+        <button class="preset-btn" onclick="setRaisePreset('min')">Min</button>
+        <button class="preset-btn" onclick="setRaisePreset('half')">½ Pot</button>
+        <button class="preset-btn" onclick="setRaisePreset('pot')">Pot</button>
+        <input type="range" id="raise-slider" min="40" max="1000" step="10" value="40" oninput="updateRaiseLabel()" />
+      </div>
+      <div class="action-buttons">
+        <button class="act-btn act-fold" onclick="act('fold')">Fold</button>
+        <button class="act-btn act-call" id="call-btn" onclick="act('call')">Check</button>
+        <button class="act-btn act-raise" id="raise-btn" onclick="act('raise')">Raise $40</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHAT DRAWER -->
+  <div id="chat-drawer">
+    <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:8px; border-bottom:1px solid #1e293b;">
+      <strong>Table Chat</strong>
+      <button onclick="toggleChat()" style="background:#1e293b; color:white; border:none; padding:5px 10px; border-radius:8px;">✕</button>
+    </div>
+    <div class="chat-msgs" id="chat-msgs"></div>
+    <div class="quick-strip">
+      <button onclick="sendQuick('Nice hand! 👏')">Nice hand! 👏</button>
+      <button onclick="sendQuick('All in! 🔥')">All in! 🔥</button>
+      <button onclick="sendQuick('Bluffing? 👀')">Bluffing? 👀</button>
+      <button onclick="sendQuick('GG! 🤝')">GG! 🤝</button>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <input id="chat-input" placeholder="Message table..." onkeydown="if(event.key==='Enter') sendChat()" />
+      <button class="btn btn-blue" style="width:auto; padding:0 18px;" onclick="sendChat()">Send</button>
+    </div>
+  </div>
+
+  <!-- SETTLEMENT MODAL -->
+  <div id="ledger-modal">
+    <div class="modal-box">
+      <h2 style="color:#fbbf24; margin-bottom:6px;">Table Closed & Deleted</h2>
+      <p id="delete-reason" style="color:#94a3b8; font-size:0.85rem; margin-bottom:14px;"></p>
+      <div id="ledger-body" style="margin-bottom:18px; line-height:1.9;"></div>
+      <button class="btn btn-gold" onclick="location.reload()">Return to Lobby</button>
+    </div>
+  </div>
+
+  <script>
+    const socket = io();
+    let currentRoom = null;
+    let localStream = null;
+    let micOn = false;
+    let spkOn = true;
+    let chatOpen = false;
+    let lastStage = "";
+    const peers = {};
+    const remoteAudios = {};
+
+    const SEAT_POSITIONS = [
+      { top: "68%", left: "-10px" },
+      { top: "36%", left: "-12px" },
+      { top: "4%",  left: "8%" },
+      { top: "-24px", left: "50%", transform: "translateX(-50%)" },
+      { top: "4%",  right: "8%" },
+      { top: "36%", right: "-12px" },
+      { top: "68%", right: "-10px" }
+    ];
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playTone(freq, type, duration, vol = 0.08) {
+      try {
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function createRoom() {
+      const name = document.getElementById("player-name").value.trim() || "Host";
+      socket.emit("create_room", { name, startingChips: 1000, bigBlind: 20 });
+    }
+
+    function joinRoom() {
+      const name = document.getElementById("player-name").value.trim() || "Player";
+      const code = document.getElementById("join-code").value.trim();
+      if (!code) return alert("Enter 6-digit table code");
+      socket.emit("join_room", { code, name, startingChips: 1000 });
+    }
+
+    function startGame() { socket.emit("start_game"); }
+    function hostEndTable() {
+      if (confirm("End the game and delete this table for everyone?")) socket.emit("host_end_table");
+    }
+
+    function shareInvite() {
+      const code = currentRoom?.code;
+      const text = `Join my Club Poker table! Code: ${code} — Link: ${window.location.href}`;
+      if (navigator.share) {
+        navigator.share({ title: "Club Poker", text }).catch(() => {});
+      } else {
+        navigator.clipboard?.writeText(code);
+        alert("Room code copied: " + code);
+      }
+    }
+
+    function setRaisePreset(type) {
+      const slider = document.getElementById("raise-slider");
+      const minR = Number(slider.min);
+      const maxR = Number(slider.max);
+      const pot = currentRoom?.pot || 40;
+      let val = minR;
+      if (type === "half") val = Math.max(minR, Math.floor(pot / 2));
+      if (type === "pot") val = Math.max(minR, pot);
+      slider.value = Math.min(maxR, val);
+      updateRaiseLabel();
+    }
+
+    function updateRaiseLabel() {
+      const val = document.getElementById("raise-slider").value;
+      document.getElementById("raise-btn").textContent = `Raise $${val}`;
+    }
+
+    function act(action) {
+      playTone(action === "fold" ? 220 : 520, "triangle", 0.12);
+      const amount = Number(document.getElementById("raise-slider").value);
+      socket.emit("player_action", { action, amount });
+    }
+
+    function monitorSpeaking(stream, domSelector) {
+      try {
+        const ctx = new AudioContext();
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        src.connect(analyser);
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        setInterval(() => {
+          analyser.getByteFrequencyData(data);
+          const avg = data.reduce((a, b) => a + b, 0) / data.length;
+          const el = document.querySelector(domSelector);
+          if (el) {
+            if (avg > 18) el.classList.add("speaking");
+            else el.classList.remove("speaking");
+          }
+        }, 150);
+      } catch (e) {}
+    }
+
+    async function toggleMic() {
+      if (!localStream) {
+        try {
+          localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          Object.values(peers).forEach((pc) => localStream.getTracks().forEach((t) => pc.addTrack(t, localStream)));
+          monitorSpeaking(localStream, "#hero-zone");
+        } catch (e) {
+          return alert("Please allow Microphone permission in browser settings.");
+        }
+      }
+      micOn = !micOn;
+      localStream.getAudioTracks().forEach((t) => (t.enabled = micOn));
+      const btn = document.getElementById("mic-btn");
+      btn.textContent = micOn ? "🎙️ On" : "🎙️ Off";
+      btn.className = micOn ? "pill-btn on" : "pill-btn off";
+      socket.emit("mic_status", !micOn);
+    }
+
+    function toggleSpeaker() {
+      spkOn = !spkOn;
+      Object.values(remoteAudios).forEach((a) => (a.muted = !spkOn));
+      const btn = document.getElementById("spk-btn");
+      btn.textContent = spkOn ? "🔊 On" : "🔇 Off";
+      btn.className = spkOn ? "pill-btn on" : "pill-btn off";
+    }
+
+    function createPeer(peerId, initiator) {
+      const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+      peers[peerId] = pc;
+      if (localStream) localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+      pc.onicecandidate = (e) => e.candidate && socket.emit("voice_signal", { to: peerId, signal: { candidate: e.candidate } });
+      pc.ontrack = (e) => {
+        let a = remoteAudios[peerId] || document.createElement("audio");
+        a.autoplay = true;
+        a.muted = !spkOn;
+        a.srcObject = e.streams[0];
+        remoteAudios[peerId] = a;
+        monitorSpeaking(e.streams[0], `[data-seat-id="${peerId}"]`);
+      };
+      if (initiator) {
+        pc.createOffer().then((o) => pc.setLocalDescription(o)).then(() => {
+          socket.emit("voice_signal", { to: peerId, signal: { sdp: pc.localDescription } });
+        });
+      }
+      return pc;
+    }
+
+    socket.on("voice_peer_joined", ({ peerId }) => createPeer(peerId, true));
+    socket.on("voice_signal", async ({ from, signal }) => {
+      const pc = peers[from] || createPeer(from, false);
+      if (signal.sdp) {
+        await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+        if (signal.sdp.type === "offer") {
+          const ans = await pc.createAnswer();
+          await pc.setLocalDescription(ans);
+          socket.emit("voice_signal", { to: from, signal: { sdp: pc.localDescription } });
+        }
+      } else if (signal.candidate) {
+        await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+      }
+    });
+    socket.on("voice_peer_left", ({ peerId }) => {
+      if (peers[peerId]) { peers[peerId].close(); delete peers[peerId]; }
+      if (remoteAudios[peerId]) { remoteAudios[peerId].remove(); delete remoteAudios[peerId]; }
+    });
+
+    function renderCard(c, extraClass = "") {
+      if (c === "??") return `<div class="card back ${extraClass}">?</div>`;
+      const r = c[0] === "T" ? "10" : c[0];
+      const suits = { h: "♥", d: "♦", c: "♣", s: "♠" };
+      const red = c[1] === "h" || c[1] === "d" ? "red" : "";
+      return `<div class="card ${red} ${extraClass}"><span>${r}</span><span>${suits[c[1]]}</span></div>`;
+    }
+
+    socket.on("room_state", (room) => {
+      if (room.stage !== lastStage) {
+        playTone(680, "sine", 0.08);
+        lastStage = room.stage;
+      }
+      currentRoom = room;
+      document.getElementById("lobby").style.display = "none";
+      document.getElementById("game-screen").style.display = "flex";
+      document.getElementById("code-text").textContent = room.code;
+      document.getElementById("pot-val").textContent = room.pot;
+
+      const isHost = room.hostId === socket.id;
+      document.getElementById("end-btn").style.display = isHost ? "inline-flex" : "none";
+      document.getElementById("start-btn").style.display = isHost && room.state === "WAITING" ? "inline-block" : "none";
+
+      document.getElementById("board-cards").innerHTML = room.communityCards.map((c) => renderCard(c)).join("");
+
+      const banner = document.getElementById("winner-banner");
+      banner.style.display = room.lastWinnerMessage ? "block" : "none";
+      banner.textContent = room.lastWinnerMessage;
+
+      const meIdx = room.players.findIndex((p) => p.id === socket.id);
+      const me = room.players[meIdx];
+      const others = room.players.filter((p) => p.id !== socket.id);
+
+      document.getElementById("seats-container").innerHTML = others.map((p, i) => {
+        const pos = SEAT_POSITIONS[i % SEAT_POSITIONS.length];
+        const styleStr = Object.entries(pos).map(([k, v]) => `${k}:${v}`).join(";");
+        const isTurn = room.currentTurnId === p.id;
+        const isDealer = room.players[room.dealerIndex]?.id === p.id;
+        const initial = p.name.charAt(0).toUpperCase();
+        return `
+          <div class="seat-node ${isTurn ? "turn" : ""} ${p.folded ? "folded" : ""}" data-seat-id="${p.id}" style="${styleStr}">
+            <div style="display:flex; gap:2px; margin-bottom:2px;">${p.cards.map((c) => renderCard(c, "mini")).join("")}</div>
+            <div class="avatar-ring">
+              ${initial}
+              ${isDealer ? `<div class="dealer-btn">D</div>` : ""}
+            </div>
+            <div class="seat-tag">
+              <div class="name">${p.id === room.hostId ? "👑" : ""}${p.name} ${p.micMuted ? "🔇" : ""}</div>
+              <div class="stack">$${p.chips}</div>
+            </div>
+            ${p.bet > 0 ? `<div class="bet-chip">$${p.bet}</div>` : ""}
+          </div>
+        `;
+      }).join("");
+
+      if (me) {
+        document.getElementById("hero-name").textContent = `${me.id === room.hostId ? "👑 " : ""}${me.name} ${me.bet > 0 ? `(Bet $${me.bet})` : ""}`;
+        document.getElementById("hero-chips").textContent = `$${me.chips}`;
+        document.getElementById("hero-cards").innerHTML = me.cards.map((c) => renderCard(c, "hero-card")).join("");
+        document.getElementById("hero-zone").className = room.currentTurnId === socket.id ? "hero-zone turn" : "hero-zone";
+      }
+
+      const myTurn = room.currentTurnId === socket.id && room.state === "ACTIVE";
+      document.getElementById("action-dock").style.display = myTurn ? "block" : "none";
+      if (myTurn && me) {
+        playTone(880, "sine", 0.14, 0.06);
+        const toCall = room.currentBet - me.bet;
+        document.getElementById("call-btn").textContent = toCall > 0 ? `Call $${toCall}` : "Check";
+
+        const minRaise = room.currentBet + room.bigBlind;
+        const maxRaise = me.chips + me.bet;
+        const slider = document.getElementById("raise-slider");
+        slider.min = Math.min(minRaise, maxRaise);
+        slider.max = maxRaise;
+        slider.value = slider.min;
+        updateRaiseLabel();
+      }
+    });
+
+    function toggleChat() {
+      chatOpen = !chatOpen;
+      document.getElementById("chat-drawer").style.display = chatOpen ? "flex" : "none";
+      if (chatOpen) document.getElementById("unread-dot").textContent = "";
+    }
+    function sendChat() {
+      const inp = document.getElementById("chat-input");
+      if (!inp.value.trim()) return;
+      socket.emit("send_chat", inp.value);
+      inp.value = "";
+    }
+    function sendQuick(msg) { socket.emit("send_chat", msg); }
+
+    socket.on("chat_message", ({ sender, text, system }) => {
+      const log = document.getElementById("chat-msgs");
+      const div = document.createElement("div");
+      div.innerHTML = system ? `<span style="color:#fbbf24;">• ${text}</span>` : `<strong>${sender}:</strong> ${text}`;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+      if (!chatOpen) document.getElementById("unread-dot").textContent = "●";
+    });
+
+    socket.on("table_deleted", ({ reason, ledger }) => {
+      document.getElementById("delete-reason").textContent = reason;
+      document.getElementById("ledger-body").innerHTML = ledger.map((r) => {
+        const sign = r.net >= 0 ? "+" : "";
+        const col = r.net >= 0 ? "#34d399" : "#f87171";
+        return `<div><strong>${r.name}:</strong> $${r.finalChips} <span style="color:${col}">(${sign}$${r.net})</span></div>`;
+      }).join("");
+      document.getElementById("ledger-modal").style.display = "flex";
+    });
+
+    socket.on("error_msg", (msg) => alert(msg));
+  </script>
+</body>
+</html>
